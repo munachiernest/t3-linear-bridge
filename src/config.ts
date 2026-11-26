@@ -32,18 +32,19 @@ export const epicLinkLabel = "T3 epic thread";
 /** Replies longer than this are cut at a paragraph and link to the thread. */
 export const replyLimit = 1500;
 
-/**
- * The fit check on each prompt sent to a T3 thread (src/fit). "shadow" runs and logs the check
- * without changing the prompt; "route" adds context pointing the thread at a better-fitting task.
- */
+/** The fit review of recent prompts (src/fit, `t3-fit-review`). */
 export const fit = {
-  mode: "shadow" as "shadow" | "route",
-  /** A candidate needs at least this probability to take the work. */
+  /** A candidate needs at least this probability to count as a better fit. */
   threshold: 0.75,
-  /** The whole check must finish within this, or the prompt goes through unchanged. */
-  budgetMs: 1800,
+  /** Below this probability for "here", a prompt is flagged even without a better fit. */
+  lowHere: 0.25,
   minWords: 6,
   candidates: 8,
+  /** How many of each active thread's latest messages to read. */
+  messagesPerThread: 40,
+  concurrency: 6,
+  /** Linear's semantic search answers bursts with 429s, so fewer of those run at once. */
+  searchConcurrency: 2,
   decisionFile: join(dir, "decision.json"),
   traceFile: join(home, "Library/Logs/t3-fit/decisions.jsonl"),
 };

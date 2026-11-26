@@ -30,18 +30,16 @@ t3-linear-label --epic "Focus rings"    # this thread is that project's epic thr
 t3-linear-label --team ACC              # this thread is the ACC team thread
 ```
 
-## Fit check on every prompt (`src/fit/`)
+## Fit review: `t3-fit-review --since <ISO time>` (`src/fit/`)
 
-A Claude Code `UserPromptSubmit` hook in `~/.claude/settings.json` runs `src/fit/hook.ts` for every prompt sent to a T3 thread (only when `T3CODE_THREAD_ID` is set). It skips slash commands and prompts under 6 words, then:
+For the cleanup crew, a few times a day. Installed as `~/.local/bin/t3-fit-review` → `bin/t3-fit-review`.
 
-1. finds this thread's task (`attachmentsForURL` on its link) and any epic or team claim on it;
-2. takes up to 8 open issues in the same team from Linear's `semanticSearch`;
-3. asks Microsoft-Decision-1 one `choice` question: `here`, a candidate id, or `none`;
-4. in route mode, when a candidate gets p ≥ 0.75, tells the thread to queue the work in that task's thread.
+1. Lists the threads of each mapped project (`projects` in `src/config.ts`) and keeps those active since the given time.
+2. Reads each one's latest 40 messages with `t3 thread show --json` and keeps the owner's prompts: user messages that aren't slash commands, under 6 words, or the bridge's own messages. The CLI gives no time per message, so prompts already in the trace are skipped; repeated runs only check new prompts.
+3. For each prompt, concurrently: Linear's `semanticSearch` (at most 2 at once, 429s retried) finds up to 8 open issues in the thread's team, and Microsoft-Decision-1 chooses between `here`, those issues, other threads' epics, and `none`. It sees the thread's task, its opening prompt, and the reply the prompt answers.
+4. Prints JSON with one entry per suspect prompt: a better-fitting issue or epic at p ≥ 0.75 ("move to ACC-n's thread"), or p(here) < 0.25 ("new task?" or "looks misplaced, take a second look").
 
-It finishes within 1.8 s or adds nothing, and it always exits 0, so a prompt is never blocked. Every checked prompt adds one line to `~/Library/Logs/t3-fit/decisions.jsonl`, with the prompt kept only as a hash and its first 200 characters (token-like strings redacted).
-
-It ships in shadow mode: it logs what it would do and changes nothing. To route, set `mode: "route"` in `fit` in `src/config.ts`; the hook reads it on the next prompt.
+Every reviewed prompt adds one line to `~/Library/Logs/t3-fit/decisions.jsonl`, with the prompt kept only as a hash and its first 200 characters (token-like strings redacted).
 
 ## Files outside the repo
 

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Reviews recent T3 prompts against the open Linear tasks. See src/fit/cli.ts.
+root=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+exec "$HOME/.bun/bin/bun" "$root/src/fit/cli.ts" "$@"

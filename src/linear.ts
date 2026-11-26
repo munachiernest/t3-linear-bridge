@@ -36,11 +36,9 @@ export const gql = async <T>(
   token: Token,
   query: string,
   variables: Record<string, unknown> = {},
-  signal?: AbortSignal,
 ): Promise<T> => {
   const res = await fetch("https://api.linear.app/graphql", {
     method: "POST",
-    signal,
     headers: { authorization: `Bearer ${await token()}`, "content-type": "application/json" },
     body: JSON.stringify({ query, variables }),
   });

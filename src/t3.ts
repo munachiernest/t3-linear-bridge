@@ -15,7 +15,8 @@ export type T3 = {
 
 const statuses: Record<number, Reply["status"]> = { 0: "completed", 1: "failed", 2: "waiting" };
 
-const run = async (args: string[], stdin?: string, onStderrLine?: (line: string) => void) => {
+/** Runs the t3 CLI with optional stdin; stderr lines can be watched as they arrive. */
+export const run = async (args: string[], stdin?: string, onStderrLine?: (line: string) => void) => {
   const proc = Bun.spawn([t3Bin, ...args], {
     stdin: stdin === undefined ? "ignore" : new Blob([stdin]),
     stdout: "pipe",
