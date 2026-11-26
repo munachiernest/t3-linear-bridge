@@ -30,6 +30,17 @@ t3-linear-label --epic "Focus rings"    # this thread is that project's epic thr
 t3-linear-label --team ACC              # this thread is the ACC team thread
 ```
 
+## Creating work: `t3-linear-task` and `t3-linear-epic` (`src/create/`)
+
+Run inside a T3 thread, as the T3 app (never the owner's session). The `/task` and `/epic` skills in `~/.agents/skills/` call them.
+
+```sh
+t3-linear-task "<title>" [--goal "<why>"] [--done "<done when>"] [--epic "<project>"] [--team ACC] [--start]
+t3-linear-epic "<name>" [--summary "<one paragraph>"] [--team ACC]
+```
+
+`t3-linear-task` creates the issue in Todo (In Progress with `--start`), with the source thread, goal and done line in its description, in the epic if given; claims it for this thread; and prints the id and URL. `t3-linear-epic` creates the project with the summary, claims this thread as its epic thread, and prints the project URL.
+
 ## Status notes: `t3-linear-note <issue id> "<text>"`
 
 Posts a comment on the issue as the T3 app (the bridge's own token), never as the owner, and prints its URL. At most one note per issue per day: a second note the same day replaces the first in place. Today's note per issue is kept in `notes.json` in the bridge's state folder. Installed as `~/.local/bin/t3-linear-note` → `bin/t3-linear-note`.

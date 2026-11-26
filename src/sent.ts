@@ -13,11 +13,11 @@ export type Sent = {
 const key = (threadId: string, issueId: string) => `${threadId} ${issueId}`;
 
 export const sentFile = (file = join(dir, "sent.json")): Sent => {
-  let cache: Promise<Record<string, string>> | undefined;
-  const load = () =>
-    (cache ??= Bun.file(file)
-      .exists()
-      .then(async (exists) => (exists ? ((await Bun.file(file).json()) as Record<string, string>) : {})));
+  // Read fresh each time: the bridge and the `t3-linear-task` command both write this file.
+  const load = async () => {
+    const f = Bun.file(file);
+    return (await f.exists()) ? ((await f.json()) as Record<string, string>) : {};
+  };
   const save = async (all: Record<string, string>) => {
     await Bun.write(file, JSON.stringify(all, null, 2));
     await chmod(file, 0o600);
