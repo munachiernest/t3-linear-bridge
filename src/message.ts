@@ -58,3 +58,7 @@ export const toSettle = (issue: { identifier: string; title: string; state: { na
     `Linear issue ${issue.identifier} (${issue.title}) moved to ${issue.state.name}.`,
     'Settle this thread: call the T3 tool t3_thread_organize with action "settle" and no threadId. Do nothing else, and keep your reply to one line.',
   ].join("\n\n");
+
+/** Asks a thread to wind down when someone presses Stop on the issue's session in Linear. */
+export const toStop = (identifier: string) =>
+  `Linear asked you to stop this work (issue ${identifier}). Finish your current step, stop, and post a short status.`;

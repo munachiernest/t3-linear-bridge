@@ -12,7 +12,7 @@ import { receiver } from "./webhook";
 const secrets = await readSecrets();
 const token = accessToken(secrets);
 const api = linear(token);
-const handle = handler({ linear: api, route: router({ linear: api, t3 }) });
+const handle = handler({ linear: api, route: router({ linear: api, t3 }), t3 });
 
 const settle = settler({ linear: api, t3 });
 

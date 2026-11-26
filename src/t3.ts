@@ -8,7 +8,7 @@ export type T3 = {
   /** Starts a thread; `onThread` gets its id as soon as it exists, before the run ends. */
   start(project: string, title: string, message: string, onThread: (id: string) => Promise<void>): Promise<Reply>;
   send(threadId: string, message: string): Promise<Reply>;
-  /** Sends without waiting for the run; a busy thread gets it as its next turn. */
+  /** Queues a message without waiting for the run. `t3 thread send` always queues: a busy thread gets it as its next turn and is never interrupted. */
   notify(threadId: string, message: string): Promise<void>;
   show(threadId: string): Promise<{ title: string; link: string; settled: boolean }>;
 };
