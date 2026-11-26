@@ -1,0 +1,4 @@
+#!/bin/sh
+# Posts or updates today's T3 status note on a Linear issue. See src/note/cli.ts.
+root=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+exec "$HOME/.bun/bin/bun" "$root/src/note/cli.ts" "$@"

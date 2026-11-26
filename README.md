@@ -30,6 +30,10 @@ t3-linear-label --epic "Focus rings"    # this thread is that project's epic thr
 t3-linear-label --team ACC              # this thread is the ACC team thread
 ```
 
+## Status notes: `t3-linear-note <issue id> "<text>"`
+
+Posts a comment on the issue as the T3 app (the bridge's own token), never as the owner, and prints its URL. At most one note per issue per day: a second note the same day replaces the first in place. Today's note per issue is kept in `notes.json` in the bridge's state folder. Installed as `~/.local/bin/t3-linear-note` → `bin/t3-linear-note`.
+
 ## Fit review: `t3-fit-review --since <ISO time>` (`src/fit/`)
 
 For the cleanup crew, a few times a day. Installed as `~/.local/bin/t3-fit-review` → `bin/t3-fit-review`.
