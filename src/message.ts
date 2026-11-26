@@ -4,21 +4,24 @@ import type { Issue } from "./event";
 
 /** What the receiving thread needs to know besides the comment. */
 export type Context = {
-  /** True when the thread hasn't had this issue before, so it needs the issue's description. */
-  fresh: boolean;
+  /**
+   * True for the first message a thread gets about this issue: only that one carries the issue's
+   * URL, description, any handoff note, and the instructions. Later ones are just the comment.
+   */
+  first: boolean;
   /** Set when the issue has no thread of its own and goes to its epic or team thread instead. */
   via?: { kind: "epic" | "team"; name: string };
 };
 
-/** How the owner wants @T3 to behave; sent once per Linear session. */
+/** How the owner wants @T3 to behave; sent in the first message about an issue. */
 export const workInstruction =
-  "Your reply goes to the Linear issue. If a decision has already been made, do it without asking. " +
+  "If a decision has already been made, do it without asking. " +
   "Reply in one line unless you need a decision from Munachi or have a result worth seeing (a PR, a finding, a blocker). " +
   "If there's nothing new to say, reply with only: On it.";
 
+export const replyLine = "Your reply is posted to the Linear issue, so keep it to a few short paragraphs.";
+
 type Incoming = Context & {
-  /** True for a session's first message; follow-ups in the same session already have the instruction. */
-  instruct: boolean;
   /** Who wrote the comment, or delegated the issue. */
   who: string;
   issue: Issue;
@@ -32,18 +35,22 @@ const handoff = ({ kind, name }: NonNullable<Context["via"]>, identifier: string
     `Do the work here, or hand it off: in the thread that should own it (one you start or pick), run \`t3-linear-label ${identifier}\`. After that, @T3 mentions on this issue go to that thread.`,
   ].join(" ");
 
-export const toThread = ({ who, issue, comment, fresh, via, instruct }: Incoming) => {
-  const parts = [
+export const toThread = ({ who, issue, comment, first, via }: Incoming) => {
+  const header =
     comment === undefined
       ? `${who} delegated Linear issue ${issue.identifier} to you: ${issue.title}`
-      : `${who} commented on Linear issue ${issue.identifier}: ${issue.title}`,
+      : `${who} commented on Linear issue ${issue.identifier}: ${issue.title}`;
+  const said = comment === undefined ? [] : [`Comment:\n${comment.trim()}`];
+  if (!first) return [header, ...said].join("\n\n");
+  return [
+    header,
     issue.url,
-  ];
-  if (via) parts.push(handoff(via, issue.identifier));
-  if (fresh && issue.description?.trim()) parts.push(`Issue description:\n${issue.description.trim()}`);
-  if (comment !== undefined) parts.push(`Comment:\n${comment.trim()}`);
-  if (instruct) parts.push(workInstruction);
-  return parts.join("\n\n");
+    ...(via ? [handoff(via, issue.identifier)] : []),
+    ...(issue.description?.trim() ? [`Issue description:\n${issue.description.trim()}`] : []),
+    ...said,
+    workInstruction,
+    replyLine,
+  ].join("\n\n");
 };
 
 /** Long replies keep their opening paragraphs and point to the thread for the rest. */

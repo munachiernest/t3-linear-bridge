@@ -10,6 +10,7 @@ import type { Issue } from "./event";
 import type { Linear, Routing } from "./linear";
 import type { Context } from "./message";
 import { Refusal } from "./refusal";
+import type { Sent } from "./sent";
 import type { OnReply, Reply, T3 } from "./t3";
 
 export type Thread = { id: string; link: string };
@@ -61,7 +62,8 @@ const labelThread = ({ labels }: Routing) => {
 /** One existing thread the issue could route to, with what to say and do if that thread is gone. */
 type Claim = {
   thread: Thread;
-  context: Context;
+  /** Set for an epic or team thread, which gets the issue for lack of its own thread. */
+  via?: Context["via"];
   /** Removes the claim from Linear. */
   drop: () => Promise<void>;
   /** The thought posted after dropping it; `state` is "deleted" or "archived". */
@@ -76,7 +78,6 @@ export const claims = (issueId: string, r: Routing, linear: Linear): Claim[] => 
   if (label) {
     list.push({
       thread: label.thread,
-      context: { fresh: label.thread.id !== own?.id },
       drop: () => linear.removeLabel(issueId, label.label.id),
       dropped: (state) => `The label "T3 › ${label.label.name}" pointed at a ${state} T3 thread, so it was taken off this issue.`,
     });
@@ -84,7 +85,6 @@ export const claims = (issueId: string, r: Routing, linear: Linear): Claim[] => 
   if (own) {
     list.push({
       thread: own,
-      context: { fresh: false },
       drop: async () => {
         for (const a of r.attachments) if (a.url === own.link) await linear.detach(a.id);
       },
@@ -96,7 +96,7 @@ export const claims = (issueId: string, r: Routing, linear: Linear): Claim[] => 
     const { name, links } = r.project;
     list.push({
       thread: epic,
-      context: { fresh: true, via: { kind: "epic", name } },
+      via: { kind: "epic", name },
       drop: async () => {
         for (const l of links) if (l.url === epic.link) await linear.removeLink(l.id);
       },
@@ -108,7 +108,7 @@ export const claims = (issueId: string, r: Routing, linear: Linear): Claim[] => 
     const { key, label: teamLabel } = r.team;
     list.push({
       thread: team,
-      context: { fresh: true, via: { kind: "team", name: key } },
+      via: { kind: "team", name: key },
       drop: () => linear.deleteLabel(teamLabel.id),
       dropped: (state) => `The ${key} team thread was ${state}, so its "T3 team thread" label was removed.`,
     });
@@ -145,7 +145,7 @@ type Delivery = {
   onReply: OnReply;
 };
 
-export const router = (deps: { linear: Linear; t3: T3 }) => {
+export const router = (deps: { linear: Linear; t3: T3; sent: Sent }) => {
   // Per issue, each message waits until the one before it knows its thread, so one issue gets one thread.
   const queues = new Map<string, Promise<void>>();
 
@@ -160,7 +160,16 @@ export const router = (deps: { linear: Linear; t3: T3 }) => {
       if (found) {
         known.resolve();
         await onThread(found.thread);
-        return { thread: found.thread, reply: await deps.t3.send(found.thread.id, compose(found.context), onReply) };
+        const { thread } = found;
+        // Marked before sending, so a mention during a long run doesn't repeat the context.
+        const first = !(await deps.sent.has(thread.id, issue.id));
+        if (first) await deps.sent.add(thread.id, issue.id);
+        try {
+          return { thread, reply: await deps.t3.send(thread.id, compose({ first, via: found.via }), onReply) };
+        } catch (error) {
+          if (first) await deps.sent.remove(thread.id, issue.id);
+          throw error;
+        }
       }
 
       const project = projects[issue.team.key];
@@ -170,9 +179,10 @@ export const router = (deps: { linear: Linear; t3: T3 }) => {
       const reply = await deps.t3.start(
         project,
         `${issue.identifier} ${issue.title}`,
-        compose({ fresh: true }),
+        compose({ first: true }),
         async (id) => {
           thread = { id, link: (await deps.t3.show(id)).link };
+          await deps.sent.add(id, issue.id);
           await deps.linear.attach(issue.id, thread);
           known.resolve();
           await onThread(thread);

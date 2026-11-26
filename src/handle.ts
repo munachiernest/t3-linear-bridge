@@ -49,7 +49,7 @@ export const handler = (deps: Deps) => async (event: AgentSessionEvent) => {
 
     const { thread, reply } = await deps.route({
       issue,
-      compose: (context) => toThread({ who, issue, comment, ...context, instruct: event.action === "created" }),
+      compose: (context) => toThread({ who, issue, comment, ...context }),
       onThread: (t) => {
         link = t.link;
         return deps.linear.addUrl(session.id, t.link, "T3 Code thread");

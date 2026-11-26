@@ -3,6 +3,7 @@ import { linear } from "./linear";
 import { log } from "./log";
 import { connect } from "./relay";
 import { router } from "./route";
+import { sentFile } from "./sent";
 import { settler } from "./settle";
 import { readSecrets } from "./secrets";
 import { t3 } from "./t3";
@@ -12,7 +13,7 @@ import { receiver } from "./webhook";
 const secrets = await readSecrets();
 const token = accessToken(secrets);
 const api = linear(token);
-const handle = handler({ linear: api, route: router({ linear: api, t3 }), t3 });
+const handle = handler({ linear: api, route: router({ linear: api, t3, sent: sentFile() }), t3 });
 
 const settle = settler({ linear: api, t3 });
 

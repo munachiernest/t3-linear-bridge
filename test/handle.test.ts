@@ -89,7 +89,7 @@ describe("replies to a mention", () => {
     };
     const route: Parameters<typeof handler>[0]["route"] = async ({ compose, onThread, onReply }) => {
       const thread = { id: "mcp:abc", link };
-      sent.push(compose({ fresh: false }));
+      sent.push(compose({ first: true }));
       await onThread(thread);
       if (run.early) {
         await onReply(run.early);
@@ -100,15 +100,6 @@ describe("replies to a mention", () => {
     const t3 = { notify: async () => {}, status: async () => "open" as const };
     return { handle: handler({ linear, route, t3 }), calls, sent };
   };
-
-  test("the session's first message carries the work instruction; a follow-up doesn't", async () => {
-    const first = fakesFor({ final: { status: "completed", text: "On it." } });
-    await first.handle(created);
-    expect(first.sent[0]).toContain("If a decision has already been made, do it without asking.");
-    const followUp = fakesFor({ final: { status: "completed", text: "On it." } });
-    await followUp.handle(prompted);
-    expect(followUp.sent[0]).not.toContain("If a decision has already been made");
-  });
 
   test("posts the first reply at once and closes the session with it, while the run goes on", async () => {
     const { handle, calls } = fakesFor({ early: "On it.", final: { status: "completed", text: "Added the hello comment to ACC-12." } });

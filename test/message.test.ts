@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { replyLimit } from "../src/config";
 import type { Issue } from "../src/event";
-import { toLinear, toThread, workInstruction } from "../src/message";
+import { replyLine, toLinear, toThread, workInstruction } from "../src/message";
 
 const issue: Issue = {
   id: "issue-1",
@@ -13,43 +13,44 @@ const issue: Issue = {
 };
 
 describe("toThread", () => {
-  test("carries the commenter, issue id, title, URL and comment", () => {
-    expect(toThread({ who: "Ada Lovelace", issue, comment: "@t3code is this fixed yet?", fresh: false, instruct: true })).toBe(
+  test("the first message about an issue carries its context, the comment, then the instructions", () => {
+    expect(toThread({ who: "Ada Lovelace", issue, comment: "@t3code is this fixed yet?", first: true })).toBe(
       [
         "Ada Lovelace commented on Linear issue ACC-42: Fix the focus ring",
         "https://linear.app/accessibility-labs/issue/ACC-42",
+        "Issue description:\nThe composer has no focus ring.",
         "Comment:\n@t3code is this fixed yet?",
-        "Your reply goes to the Linear issue. If a decision has already been made, do it without asking. Reply in one line unless you need a decision from Munachi or have a result worth seeing (a PR, a finding, a blocker). If there's nothing new to say, reply with only: On it.",
+        "If a decision has already been made, do it without asking. Reply in one line unless you need a decision from Munachi or have a result worth seeing (a PR, a finding, a blocker). If there's nothing new to say, reply with only: On it.",
+        "Your reply is posted to the Linear issue, so keep it to a few short paragraphs.",
       ].join("\n\n"),
     );
   });
 
-  test("leaves the instruction out of follow-ups in the same session", () => {
-    const text = toThread({ who: "Ada Lovelace", issue, comment: "and the hover state too", fresh: false, instruct: false });
-    expect(text).not.toContain(workInstruction);
-    expect(text.endsWith("Comment:\nand the hover state too")).toBe(true);
-  });
-
-  test("adds the description when it opens a new thread", () => {
-    const text = toThread({ who: "Ada Lovelace", issue, comment: "take this", fresh: true, instruct: true });
-    expect(text).toContain("Issue description:\nThe composer has no focus ring.");
-    expect(text.indexOf("Issue description")).toBeLessThan(text.indexOf("Comment:"));
+  test("a later mention carries only who commented, on which issue, and the comment", () => {
+    expect(toThread({ who: "Ada Lovelace", issue, comment: "and the hover state too", first: false })).toBe(
+      "Ada Lovelace commented on Linear issue ACC-42: Fix the focus ring\n\nComment:\nand the hover state too",
+    );
+    const later = toThread({ who: "Ada Lovelace", issue, comment: "x", first: false, via: { kind: "epic", name: "Focus rings" } });
+    for (const repeated of [issue.url, "Issue description", workInstruction, replyLine, "no thread of its own"]) {
+      expect(later).not.toContain(repeated);
+    }
   });
 
   test("tells an epic or team thread it got the issue for lack of its own thread, and how to hand it off", () => {
-    const epic = toThread({ who: "Ada Lovelace", issue, comment: "take this", fresh: true, via: { kind: "epic", name: "Focus rings" }, instruct: true });
+    const epic = toThread({ who: "Ada Lovelace", issue, comment: "take this", first: true, via: { kind: "epic", name: "Focus rings" } });
     expect(epic).toContain(
       'This issue has no thread of its own, so it came to you as the epic thread for the Linear project "Focus rings". Do the work here, or hand it off: in the thread that should own it (one you start or pick), run `t3-linear-label ACC-42`. After that, @T3 mentions on this issue go to that thread.',
     );
-    expect(epic).toContain("Issue description:\nThe composer has no focus ring.");
-    const team = toThread({ who: "Ada Lovelace", issue, comment: "take this", fresh: true, via: { kind: "team", name: "ACC" }, instruct: true });
+    expect(epic.indexOf("no thread of its own")).toBeLessThan(epic.indexOf("Issue description"));
+    const team = toThread({ who: "Ada Lovelace", issue, comment: "take this", first: true, via: { kind: "team", name: "ACC" } });
     expect(team).toContain("so it came to you as the ACC team thread.");
   });
 
   test("says the issue was delegated when there is no comment", () => {
-    const text = toThread({ who: "Ada Lovelace", issue, fresh: true, instruct: true });
-    expect(text.startsWith("Ada Lovelace delegated Linear issue ACC-42 to you: Fix the focus ring")).toBe(true);
-    expect(text).not.toContain("Comment:");
+    const first = toThread({ who: "Ada Lovelace", issue, first: true });
+    expect(first.startsWith("Ada Lovelace delegated Linear issue ACC-42 to you: Fix the focus ring")).toBe(true);
+    expect(first).not.toContain("Comment:");
+    expect(toThread({ who: "Ada Lovelace", issue, first: false })).toBe("Ada Lovelace delegated Linear issue ACC-42 to you: Fix the focus ring");
   });
 });
 
