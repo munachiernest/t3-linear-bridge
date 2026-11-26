@@ -1,0 +1,24 @@
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+const home = homedir();
+
+/** Private state (secrets, tokens). Mode 700, outside any repo. */
+export const dir = join(home, "Library/Application Support/t3-linear-bridge");
+
+/** The Cloudflare Worker that Linear posts to; the bridge connects out to it. */
+export const relayUrl = "wss://t3-linear-relay.munachiernesteze.workers.dev/connect";
+
+export const installPort = 8791;
+export const redirectUri = `http://localhost:${installPort}/callback`;
+export const scopes = "read,write,app:mentionable,app:assignable";
+
+export const t3Bin = join(home, ".local/bin/t3");
+
+/** Linear team key → a path inside the T3 project that owns its issues. */
+export const projects: Record<string, string> = {
+  ACC: join(home, "Documents/Github/wave-like-demo"),
+};
+
+/** Replies longer than this are cut at a paragraph and link to the thread. */
+export const replyLimit = 1500;
