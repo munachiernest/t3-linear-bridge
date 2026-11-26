@@ -28,12 +28,13 @@ export const threadFrom = (urls: string[]): Thread | undefined => {
 export const issueThread = (r: Routing) => threadFrom(r.attachments.map((a) => a.url));
 
 /** The thread of the issue's project (epic), if one claimed it. */
-export const epicThread = (r: Routing) => (r.project ? threadFrom(r.project.links) : undefined);
+export const epicThread = (r: Routing) => (r.project ? threadFrom(r.project.links.map((l) => l.url)) : undefined);
 
 /** The team's thread, if one claimed it. */
 export const teamThread = (r: Routing) => {
-  if (!r.team.thread) return undefined;
-  const thread = threadFrom([r.team.thread.trim()]);
+  const description = r.team.label?.description?.trim();
+  if (!description) return undefined;
+  const thread = threadFrom([description]);
   if (!thread) {
     throw new Refusal(`The ${r.team.key} team's "T3 team thread" label has no T3 thread link in its description.`);
   }
@@ -54,19 +55,83 @@ const labelThread = ({ labels }: Routing) => {
       `The label "T3 › ${label.name}" has no T3 thread link in its description, so it wasn't sent. Set the description to the thread's link (https://app.t3.codes/threads/…).`,
     );
   }
-  return thread;
+  return { label, thread };
 };
 
-/** The existing thread an issue routes to, and the context it needs. */
-export const owner = (r: Routing): { thread: Thread; context: Context } | undefined => {
+/** One existing thread the issue could route to, with what to say and do if that thread is gone. */
+type Claim = {
+  thread: Thread;
+  context: Context;
+  /** Removes the claim from Linear. */
+  drop: () => Promise<void>;
+  /** The thought posted after dropping it; `state` is "deleted" or "archived". */
+  dropped: (state: string) => string;
+};
+
+/** The issue's claims, most specific first: label, issue thread, epic thread, team thread. */
+export const claims = (issueId: string, r: Routing, linear: Linear): Claim[] => {
+  const list: Claim[] = [];
   const label = labelThread(r);
   const own = issueThread(r);
-  if (label) return { thread: label, context: { fresh: label.id !== own?.id } };
-  if (own) return { thread: own, context: { fresh: false } };
+  if (label) {
+    list.push({
+      thread: label.thread,
+      context: { fresh: label.thread.id !== own?.id },
+      drop: () => linear.removeLabel(issueId, label.label.id),
+      dropped: (state) => `The label "T3 › ${label.label.name}" pointed at a ${state} T3 thread, so it was taken off this issue.`,
+    });
+  }
+  if (own) {
+    list.push({
+      thread: own,
+      context: { fresh: false },
+      drop: async () => {
+        for (const a of r.attachments) if (a.url === own.link) await linear.detach(a.id);
+      },
+      dropped: (state) => `This issue's T3 thread was ${state}, so its link was removed.`,
+    });
+  }
   const epic = epicThread(r);
-  if (epic) return { thread: epic, context: { fresh: true, via: { kind: "epic", name: r.project!.name } } };
+  if (epic && r.project) {
+    const { name, links } = r.project;
+    list.push({
+      thread: epic,
+      context: { fresh: true, via: { kind: "epic", name } },
+      drop: async () => {
+        for (const l of links) if (l.url === epic.link) await linear.removeLink(l.id);
+      },
+      dropped: (state) => `The epic thread for the project "${name}" was ${state}, so its link was removed from the project.`,
+    });
+  }
   const team = teamThread(r);
-  if (team) return { thread: team, context: { fresh: true, via: { kind: "team", name: r.team.key } } };
+  if (team && r.team.label) {
+    const { key, label: teamLabel } = r.team;
+    list.push({
+      thread: team,
+      context: { fresh: true, via: { kind: "team", name: key } },
+      drop: () => linear.deleteLabel(teamLabel.id),
+      dropped: (state) => `The ${key} team thread was ${state}, so its "T3 team thread" label was removed.`,
+    });
+  }
+  return list;
+};
+
+/**
+ * The first claim whose thread can still take messages. A deleted or archived thread's claim is
+ * dropped, with a note, and the next level is tried. Any other failure is thrown, not guessed at.
+ */
+export const live = async (
+  issueId: string,
+  r: Routing,
+  deps: { linear: Linear; t3: Pick<T3, "status"> },
+  note: (text: string) => Promise<void>,
+) => {
+  for (const claim of claims(issueId, r, deps.linear)) {
+    const state = await deps.t3.status(claim.thread.id);
+    if (state === "open") return claim;
+    await claim.drop();
+    await note(claim.dropped(state));
+  }
   return undefined;
 };
 
@@ -74,20 +139,22 @@ type Delivery = {
   issue: Issue;
   compose: (context: Context) => string;
   onThread: (thread: Thread) => Promise<void>;
+  /** Tells the person something about the routing, e.g. a dead claim that was dropped. */
+  note: (text: string) => Promise<void>;
 };
 
 export const router = (deps: { linear: Linear; t3: T3 }) => {
   // Per issue, each message waits until the one before it knows its thread, so one issue gets one thread.
   const queues = new Map<string, Promise<void>>();
 
-  return async ({ issue, compose, onThread }: Delivery): Promise<{ thread: Thread; reply: Reply }> => {
+  return async ({ issue, compose, onThread, note }: Delivery): Promise<{ thread: Thread; reply: Reply }> => {
     const before = queues.get(issue.id) ?? Promise.resolve();
     const known = Promise.withResolvers<void>();
     const mine = before.then(() => known.promise);
     queues.set(issue.id, mine);
     try {
       await before;
-      const found = owner(await deps.linear.routing(issue.id));
+      const found = await live(issue.id, await deps.linear.routing(issue.id), deps, note);
       if (found) {
         known.resolve();
         await onThread(found.thread);

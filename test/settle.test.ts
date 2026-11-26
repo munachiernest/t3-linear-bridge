@@ -21,7 +21,7 @@ const fakes = (attachments: Attachment[], labels: Label[] = [], claims: Partial<
     linear: {
       routing: async (id) => {
         calls.push(`routing ${id}`);
-        return { labels, attachments, project: null, team: { key: "ACC", thread: null }, ...claims };
+        return { labels, attachments, project: null, team: { key: "ACC", label: null }, ...claims };
       },
     },
     t3: {
@@ -44,15 +44,15 @@ describe("settler", () => {
 
   test("settles on Canceled too, and only the issue's own thread, never a label override's", async () => {
     const other = "https://app.t3.codes/threads/env/label-thread";
-    const { settle, calls } = fakes([{ id: "a", url: link }], [{ name: "Chief", description: other }]);
+    const { settle, calls } = fakes([{ id: "a", url: link }], [{ id: "l", name: "Chief", description: other }]);
     await settle(event("canceled"));
     expect(calls[1]).toStartWith(`notify ${threadId} | Linear issue ACC-12 (Fix focus ring) moved to Canceled.`);
   });
 
   test("never settles a thread that is the issue's epic or team thread", async () => {
-    const asEpic = fakes([{ id: "a", url: link }], [], { project: { name: "Focus", links: [link] } });
+    const asEpic = fakes([{ id: "a", url: link }], [], { project: { name: "Focus", links: [{ id: "pl", url: link }] } });
     await asEpic.settle(event("completed"));
-    const asTeam = fakes([{ id: "a", url: link }], [], { team: { key: "ACC", thread: link } });
+    const asTeam = fakes([{ id: "a", url: link }], [], { team: { key: "ACC", label: { id: "tl", description: link } } });
     await asTeam.settle(event("completed"));
     expect([...asEpic.calls, ...asTeam.calls]).toEqual(["routing issue-1", "routing issue-1"]);
   });

@@ -11,7 +11,18 @@ export type T3 = {
   /** Queues a message without waiting for the run. `t3 thread send` always queues: a busy thread gets it as its next turn and is never interrupted. */
   notify(threadId: string, message: string): Promise<void>;
   show(threadId: string): Promise<{ title: string; link: string; settled: boolean }>;
+  /** Whether a thread can take messages. Settled threads can (a message reopens them); archived ones can't. */
+  status(threadId: string): Promise<"open" | "archived" | "deleted">;
 };
+
+/**
+ * T3's thread_not_found failure, which the CLI prints without its code. Every such message for a
+ * missing or deleted thread starts "Thread <id> was not found" or "Thread <id> is no longer available".
+ */
+export const notFound = (stderr: string[], threadId: string) =>
+  stderr.some(
+    (l) => l.startsWith(`Thread ${threadId} was not found`) || l.startsWith(`Thread ${threadId} is no longer available`),
+  );
 
 const statuses: Record<number, Reply["status"]> = { 0: "completed", 1: "failed", 2: "waiting" };
 
@@ -77,5 +88,14 @@ export const t3: T3 = {
     if (result.code !== 0) throw new Error(`t3 thread show: ${result.stderr.join("\n")}`);
     const { thread } = JSON.parse(result.stdout) as { thread: { title: string; link: string; settled: boolean } };
     return { title: thread.title, link: thread.link, settled: thread.settled };
+  },
+
+  async status(threadId) {
+    const result = await run(["thread", "show", "--json", "--messages", "0", threadId]);
+    if (result.code !== 0) {
+      if (notFound(result.stderr, threadId)) return "deleted";
+      throw new Error(`t3 thread show: ${result.stderr.join("\n")}`);
+    }
+    return (JSON.parse(result.stdout) as { thread: { archived: boolean } }).thread.archived ? "archived" : "open";
   },
 };

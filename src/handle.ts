@@ -4,10 +4,10 @@ import type { Linear } from "./linear";
 import { log } from "./log";
 import { toLinear, toStop, toThread } from "./message";
 import { Refusal } from "./refusal";
-import { owner, type Router } from "./route";
+import { live, type Router } from "./route";
 import type { T3 } from "./t3";
 
-type Deps = { linear: Linear; route: Router; t3: Pick<T3, "notify"> };
+type Deps = { linear: Linear; route: Router; t3: Pick<T3, "notify" | "status"> };
 
 export const handler = (deps: Deps) => async (event: AgentSessionEvent) => {
   const session = event.agentSession;
@@ -20,7 +20,8 @@ export const handler = (deps: Deps) => async (event: AgentSessionEvent) => {
 
     if (event.agentActivity?.signal === "stop") {
       // Queued, never an interrupt: the thread finishes its current step first.
-      const found = owner(await deps.linear.routing(issue.id));
+      const note = (text: string) => say("thought", text);
+      const found = await live(issue.id, await deps.linear.routing(issue.id), deps, note);
       if (!found) return await say("response", "No T3 thread works on this issue, so there was nothing to stop.");
       await deps.t3.notify(found.thread.id, toStop(issue.identifier));
       log(`${issue.identifier} stop → queued for thread ${found.thread.id}`);
@@ -40,6 +41,7 @@ export const handler = (deps: Deps) => async (event: AgentSessionEvent) => {
       issue,
       compose: (context) => toThread({ who, issue, comment, ...context }),
       onThread: (t) => deps.linear.addUrl(session.id, t.link, "T3 Code thread"),
+      note: (text) => say("thought", text),
     });
     log(`${issue.identifier} → thread ${thread.id}: ${reply.status}`);
 

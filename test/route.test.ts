@@ -20,14 +20,15 @@ const routing = (r: Partial<Routing> = {}): Routing => ({
   labels: [],
   attachments: [],
   project: null,
-  team: { key: "ACC", thread: null },
+  team: { key: "ACC", label: null },
   ...r,
 });
 
 const newId = "11111111-2222-3333-4444-555555555555";
+type State = "open" | "archived" | "deleted";
 
-/** Outbound Linear and t3 calls, recorded. */
-const fakes = (r: Routing) => {
+/** Outbound Linear and t3 calls, recorded. Threads not in `states` are open. */
+const fakes = (r: Routing, states: Record<string, State | Error> = {}) => {
   const calls: string[] = [];
   const attachments = [...r.attachments];
   const linear: Linear = {
@@ -38,7 +39,13 @@ const fakes = (r: Routing) => {
       calls.push(`attach ${issueId} ${thread.id}`);
       attachments.push({ id: `att-${attachments.length}`, url: thread.link });
     },
-    detach: async (id) => void calls.push(`detach ${id}`),
+    detach: async (id) => {
+      calls.push(`detach ${id}`);
+      attachments.splice(attachments.findIndex((a) => a.id === id), 1);
+    },
+    removeLabel: async (issueId, labelId) => void calls.push(`removeLabel ${issueId} ${labelId}`),
+    removeLink: async (id) => void calls.push(`removeLink ${id}`),
+    deleteLabel: async (id) => void calls.push(`deleteLabel ${id}`),
   };
   const t3: T3 = {
     start: async (project, title, message, onThread) => {
@@ -52,19 +59,26 @@ const fakes = (r: Routing) => {
     },
     notify: async () => {},
     show: async (id) => ({ title: `Thread ${id}`, link: link(id), settled: false }),
+    status: async (id) => {
+      const state = states[id] ?? "open";
+      if (state instanceof Error) throw state;
+      return state;
+    },
   };
-  return { route: router({ linear, t3 }), calls };
+  const notes: string[] = [];
+  return { route: router({ linear, t3 }), calls, notes };
 };
 
 /** Records the context each message is composed with. */
 const compose = (context: { fresh: boolean; via?: { kind: string; name: string } }) =>
   context.via ? `via ${context.via.kind} ${context.via.name}` : context.fresh ? "with context" : "comment only";
-const deliver = (route: ReturnType<typeof fakes>["route"], team = "ACC") =>
-  route({ issue: issue(team), compose, onThread: async () => {} });
+const deliver = (f: ReturnType<typeof fakes>, team = "ACC") =>
+  f.route({ issue: issue(team), compose, onThread: async () => {}, note: async (t) => void f.notes.push(t) });
 
-const project = { name: "Focus rings", links: [link("epic")] };
-const team = { key: "ACC", thread: link("team") };
+const project = { name: "Focus rings", links: [{ id: "link-epic", url: link("epic") }] };
+const team = { key: "ACC", label: { id: "label-team", description: link("team") } };
 const attachments = [{ id: "att-0", url: link("own") }];
+const chief = { id: "label-chief", name: "Chief", description: link("label") };
 
 describe("threadFrom", () => {
   test("finds the T3 thread among links", () => {
@@ -81,80 +95,125 @@ describe("threadFrom", () => {
 
 describe("router levels", () => {
   test("1. a T3 label overrides everything else, without touching the attachment", async () => {
-    const { route, calls } = fakes(
-      routing({ labels: [{ name: "Chief", description: link("label") }], attachments, project, team }),
-    );
-    const { thread } = await deliver(route);
+    const f = fakes(routing({ labels: [chief], attachments, project, team }));
+    const { thread } = await deliver(f);
     expect(thread.id).toBe("label");
-    expect(calls).toEqual(["send label | with context"]);
+    expect(f.calls).toEqual(["send label | with context"]);
   });
 
   test("2. the issue's own thread, reused for every later mention", async () => {
-    const { route, calls } = fakes(routing({ attachments, project, team }));
-    await deliver(route);
-    await deliver(route);
-    expect(calls).toEqual(["send own | comment only", "send own | comment only"]);
+    const f = fakes(routing({ attachments, project, team }));
+    await deliver(f);
+    await deliver(f);
+    expect(f.calls).toEqual(["send own | comment only", "send own | comment only"]);
   });
 
   test("3. the project's epic thread, told it can hand the issue off", async () => {
-    const { route, calls } = fakes(routing({ project, team }));
-    await deliver(route);
-    expect(calls).toEqual(["send epic | via epic Focus rings"]);
+    const f = fakes(routing({ project, team }));
+    await deliver(f);
+    expect(f.calls).toEqual(["send epic | via epic Focus rings"]);
   });
 
-  test("4. the team thread", async () => {
-    const { route, calls } = fakes(routing({ project: { name: "Unclaimed", links: [] }, team }));
-    await deliver(route);
-    expect(calls).toEqual(["send team | via team ACC"]);
+  test("4. the team thread, also for an issue with no project", async () => {
+    const f = fakes(routing({ project: null, team }));
+    await deliver(f);
+    expect(f.calls).toEqual(["send team | via team ACC"]);
   });
 
   test('5. a new thread titled exactly "<identifier> <title>", which attaches itself', async () => {
-    const { route, calls } = fakes(routing());
-    const result = await deliver(route);
-    expect(calls).toEqual([`start wave-like-demo | ACC-42 Fix the focus ring | with context`, `attach issue-1 ${newId}`]);
+    const f = fakes(routing());
+    const result = await deliver(f);
+    expect(f.calls).toEqual([`start wave-like-demo | ACC-42 Fix the focus ring | with context`, `attach issue-1 ${newId}`]);
     expect(result.reply.text).toBe("started reply");
   });
 
   test("the new thread is the issue's thread from then on", async () => {
-    const { route, calls } = fakes(routing());
-    await deliver(route);
-    await deliver(route);
-    expect(calls.filter((c) => c.startsWith("start"))).toHaveLength(1);
-    expect(calls.at(-1)).toBe(`send ${newId} | comment only`);
+    const f = fakes(routing());
+    await deliver(f);
+    await deliver(f);
+    expect(f.calls.filter((c) => c.startsWith("start"))).toHaveLength(1);
+    expect(f.calls.at(-1)).toBe(`send ${newId} | comment only`);
   });
 
   test("a second message during thread creation goes to the new thread", async () => {
-    const { route, calls } = fakes(routing());
-    await Promise.all([deliver(route), deliver(route)]);
-    expect(calls.filter((c) => c.startsWith("start"))).toHaveLength(1);
-    expect(calls).toContain(`send ${newId} | comment only`);
+    const f = fakes(routing());
+    await Promise.all([deliver(f), deliver(f)]);
+    expect(f.calls.filter((c) => c.startsWith("start"))).toHaveLength(1);
+    expect(f.calls).toContain(`send ${newId} | comment only`);
+  });
+});
+
+describe("dead claims", () => {
+  test("a deleted issue thread: its link is removed, the person is told, and routing goes on", async () => {
+    const f = fakes(routing({ attachments, project: null, team: { key: "ACC", label: null } }), { own: "deleted" });
+    const { thread } = await deliver(f);
+    expect(f.calls).toEqual([
+      "detach att-0",
+      `start wave-like-demo | ACC-42 Fix the focus ring | with context`,
+      `attach issue-1 ${newId}`,
+    ]);
+    expect(thread.id).toBe(newId);
+    expect(f.notes).toEqual(["This issue's T3 thread was deleted, so its link was removed."]);
+  });
+
+  test("an archived issue thread counts as dead too, since T3 won't take messages for it", async () => {
+    const f = fakes(routing({ attachments, project, team }), { own: "archived" });
+    await deliver(f);
+    expect(f.calls).toEqual(["detach att-0", "send epic | via epic Focus rings"]);
+    expect(f.notes).toEqual(["This issue's T3 thread was archived, so its link was removed."]);
+  });
+
+  test("a deleted epic thread: its project link is removed and the team thread takes the issue", async () => {
+    const f = fakes(routing({ project, team }), { epic: "deleted" });
+    await deliver(f);
+    expect(f.calls).toEqual(["removeLink link-epic", "send team | via team ACC"]);
+    expect(f.notes).toEqual(['The epic thread for the project "Focus rings" was deleted, so its link was removed from the project.']);
+  });
+
+  test("a dead label and a dead team thread are dropped the same way, one note each", async () => {
+    const f = fakes(routing({ labels: [chief], team }), { label: "deleted", team: "archived" });
+    await deliver(f);
+    expect(f.calls).toEqual([
+      "removeLabel issue-1 label-chief",
+      "deleteLabel label-team",
+      `start wave-like-demo | ACC-42 Fix the focus ring | with context`,
+      `attach issue-1 ${newId}`,
+    ]);
+    expect(f.notes).toEqual([
+      'The label "T3 › Chief" pointed at a deleted T3 thread, so it was taken off this issue.',
+      'The ACC team thread was archived, so its "T3 team thread" label was removed.',
+    ]);
+  });
+
+  test("any other failure is reported, and no claim is dropped", async () => {
+    const f = fakes(routing({ attachments, team }), { own: new Error("t3 thread show: Could not reach the T3 Code server") });
+    await expect(deliver(f)).rejects.toThrow("Could not reach the T3 Code server");
+    expect(f.calls).toEqual([]);
+    expect(f.notes).toEqual([]);
   });
 });
 
 describe("router refusals", () => {
   test("two T3 labels", async () => {
-    const labels = [
-      { name: "Chief", description: link("a") },
-      { name: "SEO", description: link("b") },
-    ];
-    const { route, calls } = fakes(routing({ labels, attachments }));
-    await expect(deliver(route)).rejects.toThrow('This issue has 2 T3 labels ("T3 › Chief", "T3 › SEO")');
-    expect(calls).toEqual([]);
+    const labels = [chief, { id: "label-seo", name: "SEO", description: link("b") }];
+    const f = fakes(routing({ labels, attachments }));
+    await expect(deliver(f)).rejects.toThrow('This issue has 2 T3 labels ("T3 › Chief", "T3 › SEO")');
+    expect(f.calls).toEqual([]);
   });
 
   test("a T3 label without a thread link", async () => {
     for (const description of [null, "Chief of Staff", "https://app.t3.codes/settings"]) {
-      const { route, calls } = fakes(routing({ labels: [{ name: "Chief", description }], attachments }));
-      const sent = deliver(route);
+      const f = fakes(routing({ labels: [{ id: "l", name: "Chief", description }], attachments }));
+      const sent = deliver(f);
       await expect(sent).rejects.toBeInstanceOf(Refusal);
       await expect(sent).rejects.toThrow('The label "T3 › Chief" has no T3 thread link');
-      expect(calls).toEqual([]);
+      expect(f.calls).toEqual([]);
     }
   });
 
   test("a team with no project and no claims", async () => {
-    const { route, calls } = fakes(routing({ team: { key: "OPS", thread: null } }));
-    await expect(deliver(route, "OPS")).rejects.toThrow("No T3 project is set for Linear team OPS.");
-    expect(calls).toEqual([]);
+    const f = fakes(routing({ team: { key: "OPS", label: null } }));
+    await expect(deliver(f, "OPS")).rejects.toThrow("No T3 project is set for Linear team OPS.");
+    expect(f.calls).toEqual([]);
   });
 });

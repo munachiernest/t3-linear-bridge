@@ -14,22 +14,28 @@ export type Linear = {
   routing(issueId: string): Promise<Routing>;
   attach(issueId: string, thread: { id: string; link: string }): Promise<void>;
   detach(attachmentId: string): Promise<void>;
+  /** Takes a label off one issue. */
+  removeLabel(issueId: string, labelId: string): Promise<void>;
+  /** Removes a project link. */
+  removeLink(linkId: string): Promise<void>;
+  /** Deletes a label everywhere. */
+  deleteLabel(labelId: string): Promise<void>;
 };
 
 export type Attachment = { id: string; url: string };
 
 /** A "T3 › <name>" label. Its description holds the thread's link, since names stop at 80 characters. */
-export type Label = { name: string; description: string | null };
+export type Label = { id: string; name: string; description: string | null };
 
 /** Everything on an issue that can name its thread, from most to least specific. */
 export type Routing = {
   /** The issue's labels in the T3 group. */
   labels: Label[];
   attachments: Attachment[];
-  /** The issue's project (epic), with the URLs of its "T3 epic thread" links. */
-  project: { name: string; links: string[] } | null;
-  /** The team's key, and the description of its "T3 team thread" label. */
-  team: { key: string; thread: string | null };
+  /** The issue's project (epic), with its "T3 epic thread" links. */
+  project: { name: string; links: { id: string; url: string }[] } | null;
+  /** The team's key, and its "T3 team thread" label, whose description is the thread link. */
+  team: { key: string; label: { id: string; description: string | null } | null };
 };
 
 export const gql = async <T>(
@@ -72,29 +78,31 @@ export const linear = (token: Token): Linear => ({
       issue: {
         labels: { nodes: Node[] };
         attachments: { nodes: Attachment[] };
-        project: { name: string; externalLinks: { nodes: { url: string; label: string }[] } } | null;
-        team: { key: string; labels: { nodes: { description: string | null }[] } };
+        project: { name: string; externalLinks: { nodes: { id: string; url: string; label: string }[] } } | null;
+        team: { key: string; labels: { nodes: { id: string; description: string | null }[] } };
       };
     }>(
       token,
       `query($id: String!, $teamLabel: String!) { issue(id: $id) {
-        labels(first: 50) { nodes { name description parent { name } } }
+        labels(first: 50) { nodes { id name description parent { name } } }
         attachments(first: 50) { nodes { id url } }
-        project { name externalLinks(first: 50) { nodes { url label } } }
-        team { key labels(first: 1, filter: { name: { eq: $teamLabel } }) { nodes { description } } }
+        project { name externalLinks(first: 50) { nodes { id url label } } }
+        team { key labels(first: 1, filter: { name: { eq: $teamLabel } }) { nodes { id description } } }
       } }`,
       { id, teamLabel },
     );
     return {
       labels: issue.labels.nodes
         .filter((l) => l.parent?.name === labelGroup)
-        .map(({ name, description }) => ({ name, description })),
+        .map(({ id, name, description }) => ({ id, name, description })),
       attachments: issue.attachments.nodes,
       project: issue.project && {
         name: issue.project.name,
-        links: issue.project.externalLinks.nodes.filter((l) => l.label === epicLinkLabel).map((l) => l.url),
+        links: issue.project.externalLinks.nodes
+          .filter((l) => l.label === epicLinkLabel)
+          .map(({ id, url }) => ({ id, url })),
       },
-      team: { key: issue.team.key, thread: issue.team.labels.nodes[0]?.description ?? null },
+      team: { key: issue.team.key, label: issue.team.labels.nodes[0] ?? null },
     };
   },
 
@@ -116,5 +124,20 @@ export const linear = (token: Token): Linear => ({
 
   async detach(id) {
     await gql(token, `mutation($id: String!) { attachmentDelete(id: $id) { success } }`, { id });
+  },
+
+  async removeLabel(id, labelId) {
+    await gql(token, `mutation($id: String!, $labelId: String!) { issueRemoveLabel(id: $id, labelId: $labelId) { success } }`, {
+      id,
+      labelId,
+    });
+  },
+
+  async removeLink(id) {
+    await gql(token, `mutation($id: String!) { entityExternalLinkDelete(id: $id) { success } }`, { id });
+  },
+
+  async deleteLabel(id) {
+    await gql(token, `mutation($id: String!) { issueLabelDelete(id: $id) { success } }`, { id });
   },
 });

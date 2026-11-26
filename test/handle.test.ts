@@ -22,15 +22,21 @@ const fakes = (attachments: Routing["attachments"]) => {
   const linear: Linear = {
     activity: async (_id, content) => void calls.push(`${content.type}: ${content.body}`),
     addUrl: async () => {},
-    routing: async () => ({ labels: [], attachments, project: null, team: { key: "ACC", thread: null } }),
+    routing: async () => ({ labels: [], attachments, project: null, team: { key: "ACC", label: null } }),
     attach: async () => {},
     detach: async () => {},
+    removeLabel: async () => {},
+    removeLink: async () => {},
+    deleteLabel: async () => {},
   };
   const route = async () => {
     calls.push("route");
     throw new Error("a stop must not run the thread");
   };
-  const t3 = { notify: async (id: string, message: string) => void calls.push(`queue ${id}: ${message}`) };
+  const t3 = {
+    notify: async (id: string, message: string) => void calls.push(`queue ${id}: ${message}`),
+    status: async () => "open" as const,
+  };
   return { handle: handler({ linear, route, t3 }), calls };
 };
 
