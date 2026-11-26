@@ -15,9 +15,13 @@ export const scopes = "read,write,app:mentionable,app:assignable";
 
 export const t3Bin = join(home, ".local/bin/t3");
 
-/** Linear team key → a path inside the T3 project that owns its issues. */
-export const projects: Record<string, string> = {
-  ACC: join(home, "Documents/Github/wave-like-demo"),
+/**
+ * Linear team key → the T3 project that owns its issues: a path inside it, and the ref each new
+ * issue thread's own worktree starts from. A new thread never runs in the project root (the
+ * owner's working copy) or in another thread's worktree.
+ */
+export const projects: Record<string, { root: string; base: string }> = {
+  ACC: { root: join(home, "Documents/Github/wave-like-demo"), base: "origin/main" },
 };
 
 /** Child labels of this Linear label group name the T3 thread an issue routes to. */

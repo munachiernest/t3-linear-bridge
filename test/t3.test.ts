@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { firstReply, notFound } from "../src/t3";
+import { firstReply, notFound, startArgs } from "../src/t3";
 
 describe("notFound", () => {
   const id = "mcp:47f2ef95-9e3d-43f6-937f-4211e88423f4";
@@ -31,5 +31,17 @@ describe("firstReply", () => {
   test("is empty while the run hasn't replied, or before the message shows up", () => {
     expect(firstReply([{ role: "user", runId: "r2", text: sent }], sent)).toBeUndefined();
     expect(firstReply([{ role: "user", runId: "r1", text: "earlier" }, { role: "assistant", runId: "r1", text: "old" }], sent)).toBeUndefined();
+  });
+});
+
+describe("startArgs", () => {
+  test("a new issue thread gets a new worktree from the base ref, never the project root or another worktree", () => {
+    const args = startArgs({ root: "/Users/me/Documents/Github/wave-like-demo", base: "origin/main" }, "ACC-42 Fix it");
+    expect(args).toEqual([
+      "thread", "start", "--wait", "--title", "ACC-42 Fix it",
+      "--worktree", "origin/main",
+      "/Users/me/Documents/Github/wave-like-demo", "-",
+    ]);
+    expect(args.join(" ")).not.toContain(".t3/worktrees");
   });
 });

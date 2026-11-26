@@ -6,8 +6,9 @@ export type Reply = { status: "completed" | "waiting" | "failed"; text: string }
 
 export type T3 = {
   /** Starts a thread; `onThread` gets its id as soon as it exists, before the run ends. */
+  /** Starts a thread in a new worktree of its own, branched from `project.base`. */
   start(
-    project: string,
+    project: { root: string; base: string },
     title: string,
     message: string,
     onThread: (id: string) => Promise<void>,
@@ -32,6 +33,14 @@ export const notFound = (stderr: string[], threadId: string) =>
   );
 
 export type OnReply = (text: string) => Promise<void>;
+
+/**
+ * `t3 thread start` for a new issue thread. `--worktree` gives it a new worktree branched from
+ * the base ref; without it, T3 would run the thread in the project root.
+ */
+export const startArgs = (project: { root: string; base: string }, title: string) => [
+  "thread", "start", "--wait", "--title", title, "--worktree", project.base, project.root, "-",
+];
 
 type Shown = { role: string; runId: string; text: string };
 
@@ -106,7 +115,7 @@ export const t3: T3 = {
   async start(project, title, message, onThread, onReply) {
     let started: Promise<void> | undefined;
     let threadId: string | undefined;
-    const running = run(["thread", "start", "--wait", "--title", title, project, "-"], message, (line) => {
+    const running = run(startArgs(project, title), message, (line) => {
       const id = /^Thread (\S+)$/.exec(line)?.[1];
       if (id && !started) {
         threadId = id;

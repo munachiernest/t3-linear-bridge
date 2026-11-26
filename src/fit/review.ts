@@ -58,7 +58,7 @@ export const review = async (since: Date, deps: Deps, settings: Settings = fit):
   const report: Report = { threads: 0, prompts: 0, alreadyReviewed: 0, reviewed: 0, suspects: [], errors: [], lines: [] };
   const [claims, perProject] = await Promise.all([
     deps.linear.claims(),
-    Promise.all(Object.entries(projects).map(async ([team, path]) => ({ team, threads: await deps.t3.threads(path) }))),
+    Promise.all(Object.entries(projects).map(async ([team, { root }]) => ({ team, threads: await deps.t3.threads(root) }))),
   ]);
   const active = perProject.flatMap(({ team, threads }) =>
     threads.filter((t) => Date.parse(t.updatedAt) >= since.getTime()).map((thread) => ({ team, thread })),

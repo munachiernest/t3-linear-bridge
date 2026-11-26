@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { replyLimit } from "../src/config";
 import type { Issue } from "../src/event";
-import { replyLine, toLinear, toThread, workInstruction } from "../src/message";
+import { replyLine, toLinear, toThread, workInstruction, workspaceLine } from "../src/message";
 
 const issue: Issue = {
   id: "issue-1",
@@ -21,6 +21,7 @@ describe("toThread", () => {
         "Issue description:\nThe composer has no focus ring.",
         "Comment:\n@t3code is this fixed yet?",
         "If a decision has already been made, do it without asking. Reply in one line unless you need a decision from Munachi or have a result worth seeing (a PR, a finding, a blocker). If there's nothing new to say, reply with only: On it.",
+        "Work only in this thread's own checkout. Never edit or commit in another thread's worktree; to build on another branch, branch from it here.",
         "Your reply is posted to the Linear issue, so keep it to a few short paragraphs.",
       ].join("\n\n"),
     );
@@ -31,7 +32,7 @@ describe("toThread", () => {
       "Ada Lovelace commented on Linear issue ACC-42: Fix the focus ring\n\nComment:\nand the hover state too",
     );
     const later = toThread({ who: "Ada Lovelace", issue, comment: "x", first: false, via: { kind: "epic", name: "Focus rings" } });
-    for (const repeated of [issue.url, "Issue description", workInstruction, replyLine, "no thread of its own"]) {
+    for (const repeated of [issue.url, "Issue description", workInstruction, workspaceLine, replyLine, "no thread of its own"]) {
       expect(later).not.toContain(repeated);
     }
   });

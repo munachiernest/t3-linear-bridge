@@ -21,6 +21,10 @@ export const workInstruction =
 
 export const replyLine = "Your reply is posted to the Linear issue, so keep it to a few short paragraphs.";
 
+/** Keeps a thread out of other threads' checkouts; sent in the first message about an issue. */
+export const workspaceLine =
+  "Work only in this thread's own checkout. Never edit or commit in another thread's worktree; to build on another branch, branch from it here.";
+
 type Incoming = Context & {
   /** Who wrote the comment, or delegated the issue. */
   who: string;
@@ -49,6 +53,7 @@ export const toThread = ({ who, issue, comment, first, via }: Incoming) => {
     ...(issue.description?.trim() ? [`Issue description:\n${issue.description.trim()}`] : []),
     ...said,
     workInstruction,
+    workspaceLine,
     replyLine,
   ].join("\n\n");
 };

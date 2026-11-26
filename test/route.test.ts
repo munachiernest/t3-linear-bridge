@@ -51,7 +51,7 @@ const fakes = (r: Routing, states: Record<string, State | Error> = {}, failSend?
   };
   const t3: T3 = {
     start: async (project, title, message, onThread) => {
-      calls.push(`start ${project.split("/").pop()} | ${title} | ${message}`);
+      calls.push(`start ${project.root.split("/").pop()} from ${project.base} | ${title} | ${message}`);
       await onThread(newId);
       return { status: "completed", text: "started reply" };
     },
@@ -132,7 +132,7 @@ describe("router levels", () => {
   test('5. a new thread titled exactly "<identifier> <title>", which attaches itself', async () => {
     const f = fakes(routing());
     const result = await deliver(f);
-    expect(f.calls).toEqual([`start wave-like-demo | ACC-42 Fix the focus ring | with context`, `attach issue-1 ${newId}`]);
+    expect(f.calls).toEqual([`start wave-like-demo from origin/main | ACC-42 Fix the focus ring | with context`, `attach issue-1 ${newId}`]);
     expect(result.reply.text).toBe("started reply");
   });
 
@@ -195,7 +195,7 @@ describe("dead claims", () => {
     const { thread } = await deliver(f);
     expect(f.calls).toEqual([
       "detach att-0",
-      `start wave-like-demo | ACC-42 Fix the focus ring | with context`,
+      `start wave-like-demo from origin/main | ACC-42 Fix the focus ring | with context`,
       `attach issue-1 ${newId}`,
     ]);
     expect(thread.id).toBe(newId);
@@ -222,7 +222,7 @@ describe("dead claims", () => {
     expect(f.calls).toEqual([
       "removeLabel issue-1 label-chief",
       "deleteLabel label-team",
-      `start wave-like-demo | ACC-42 Fix the focus ring | with context`,
+      `start wave-like-demo from origin/main | ACC-42 Fix the focus ring | with context`,
       `attach issue-1 ${newId}`,
     ]);
     expect(f.notes).toEqual([
