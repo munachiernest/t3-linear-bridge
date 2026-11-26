@@ -10,7 +10,7 @@ import type { Issue } from "./event";
 import type { Linear, Routing } from "./linear";
 import type { Context } from "./message";
 import { Refusal } from "./refusal";
-import type { Reply, T3 } from "./t3";
+import type { OnReply, Reply, T3 } from "./t3";
 
 export type Thread = { id: string; link: string };
 
@@ -141,13 +141,15 @@ type Delivery = {
   onThread: (thread: Thread) => Promise<void>;
   /** Tells the person something about the routing, e.g. a dead claim that was dropped. */
   note: (text: string) => Promise<void>;
+  /** Gets the thread's first reply while the run may still be going. */
+  onReply: OnReply;
 };
 
 export const router = (deps: { linear: Linear; t3: T3 }) => {
   // Per issue, each message waits until the one before it knows its thread, so one issue gets one thread.
   const queues = new Map<string, Promise<void>>();
 
-  return async ({ issue, compose, onThread, note }: Delivery): Promise<{ thread: Thread; reply: Reply }> => {
+  return async ({ issue, compose, onThread, note, onReply }: Delivery): Promise<{ thread: Thread; reply: Reply }> => {
     const before = queues.get(issue.id) ?? Promise.resolve();
     const known = Promise.withResolvers<void>();
     const mine = before.then(() => known.promise);
@@ -158,7 +160,7 @@ export const router = (deps: { linear: Linear; t3: T3 }) => {
       if (found) {
         known.resolve();
         await onThread(found.thread);
-        return { thread: found.thread, reply: await deps.t3.send(found.thread.id, compose(found.context)) };
+        return { thread: found.thread, reply: await deps.t3.send(found.thread.id, compose(found.context), onReply) };
       }
 
       const project = projects[issue.team.key];
@@ -175,6 +177,7 @@ export const router = (deps: { linear: Linear; t3: T3 }) => {
           known.resolve();
           await onThread(thread);
         },
+        onReply,
       );
       if (!thread) throw new Error(`T3 didn't start a thread: ${reply.text}`);
       return { thread, reply };

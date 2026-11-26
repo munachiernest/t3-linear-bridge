@@ -10,7 +10,15 @@ export type Context = {
   via?: { kind: "epic" | "team"; name: string };
 };
 
+/** How the owner wants @T3 to behave; sent once per Linear session. */
+export const workInstruction =
+  "Your reply goes to the Linear issue. If a decision has already been made, do it without asking. " +
+  "Reply in one line unless you need a decision from Munachi or have a result worth seeing (a PR, a finding, a blocker). " +
+  "If there's nothing new to say, reply with only: On it.";
+
 type Incoming = Context & {
+  /** True for a session's first message; follow-ups in the same session already have the instruction. */
+  instruct: boolean;
   /** Who wrote the comment, or delegated the issue. */
   who: string;
   issue: Issue;
@@ -24,7 +32,7 @@ const handoff = ({ kind, name }: NonNullable<Context["via"]>, identifier: string
     `Do the work here, or hand it off: in the thread that should own it (one you start or pick), run \`t3-linear-label ${identifier}\`. After that, @T3 mentions on this issue go to that thread.`,
   ].join(" ");
 
-export const toThread = ({ who, issue, comment, fresh, via }: Incoming) => {
+export const toThread = ({ who, issue, comment, fresh, via, instruct }: Incoming) => {
   const parts = [
     comment === undefined
       ? `${who} delegated Linear issue ${issue.identifier} to you: ${issue.title}`
@@ -34,7 +42,7 @@ export const toThread = ({ who, issue, comment, fresh, via }: Incoming) => {
   if (via) parts.push(handoff(via, issue.identifier));
   if (fresh && issue.description?.trim()) parts.push(`Issue description:\n${issue.description.trim()}`);
   if (comment !== undefined) parts.push(`Comment:\n${comment.trim()}`);
-  parts.push("Your reply is posted to the Linear issue, so keep it to a few short paragraphs.");
+  if (instruct) parts.push(workInstruction);
   return parts.join("\n\n");
 };
 

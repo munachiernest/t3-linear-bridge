@@ -37,15 +37,29 @@ export const handler = (deps: Deps) => async (event: AgentSessionEvent) => {
     const who = prompt?.user.name ?? session.creator?.name ?? "Someone";
     const comment = prompt ? (prompt.content.body ?? "") : session.comment?.body;
 
+    // The first reply closes the session as soon as it arrives (Linear completes a session on a
+    // `response`); later work in the thread reports through its own Linear skill, not here.
+    let link = "";
+    let responded = false;
+    const respond = async (text: string) => {
+      if (responded) return;
+      responded = true;
+      await say("response", toLinear(text, link));
+    };
+
     const { thread, reply } = await deps.route({
       issue,
-      compose: (context) => toThread({ who, issue, comment, ...context }),
-      onThread: (t) => deps.linear.addUrl(session.id, t.link, "T3 Code thread"),
+      compose: (context) => toThread({ who, issue, comment, ...context, instruct: event.action === "created" }),
+      onThread: (t) => {
+        link = t.link;
+        return deps.linear.addUrl(session.id, t.link, "T3 Code thread");
+      },
       note: (text) => say("thought", text),
+      onReply: respond,
     });
-    log(`${issue.identifier} → thread ${thread.id}: ${reply.status}`);
+    log(`${issue.identifier} → thread ${thread.id}: ${reply.status}${responded ? " (replied early)" : ""}`);
 
-    if (reply.status === "completed") await say("response", toLinear(reply.text, thread.link));
+    if (reply.status === "completed") await respond(reply.text || "On it.");
     else if (reply.status === "waiting") {
       await say("elicitation", `The thread is waiting for an answer in T3 Code: ${thread.link}`);
     } else await say("error", `The T3 run failed: ${reply.text || "no details"}\n\n${thread.link}`);

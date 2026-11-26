@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { notFound } from "../src/t3";
+import { firstReply, notFound } from "../src/t3";
 
 describe("notFound", () => {
   const id = "mcp:47f2ef95-9e3d-43f6-937f-4211e88423f4";
@@ -12,5 +12,24 @@ describe("notFound", () => {
     expect(notFound([`Thread ${id} is archived and cannot receive messages.`], id)).toBe(false);
     expect(notFound(["Thread mcp:other was not found."], id)).toBe(false);
     expect(notFound(["Could not reach the T3 Code server at http://127.0.0.1:3773."], id)).toBe(false);
+  });
+});
+
+describe("firstReply", () => {
+  const sent = "Ada commented on Linear issue ACC-42: Fix it\n\nComment:\nadd a hello comment";
+  test("finds the first reply in the run the sent message started", () => {
+    const messages = [
+      { role: "user", runId: "r1", text: "earlier prompt" },
+      { role: "assistant", runId: "r1", text: "earlier reply" },
+      { role: "user", runId: "r2", text: sent },
+      { role: "assistant", runId: "r2", text: "  " },
+      { role: "assistant", runId: "r2", text: "On it." },
+      { role: "assistant", runId: "r2", text: "Done: the comment is on ACC-42." },
+    ];
+    expect(firstReply(messages, sent)).toBe("On it.");
+  });
+  test("is empty while the run hasn't replied, or before the message shows up", () => {
+    expect(firstReply([{ role: "user", runId: "r2", text: sent }], sent)).toBeUndefined();
+    expect(firstReply([{ role: "user", runId: "r1", text: "earlier" }, { role: "assistant", runId: "r1", text: "old" }], sent)).toBeUndefined();
   });
 });

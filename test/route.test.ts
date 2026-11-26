@@ -73,7 +73,7 @@ const fakes = (r: Routing, states: Record<string, State | Error> = {}) => {
 const compose = (context: { fresh: boolean; via?: { kind: string; name: string } }) =>
   context.via ? `via ${context.via.kind} ${context.via.name}` : context.fresh ? "with context" : "comment only";
 const deliver = (f: ReturnType<typeof fakes>, team = "ACC") =>
-  f.route({ issue: issue(team), compose, onThread: async () => {}, note: async (t) => void f.notes.push(t) });
+  f.route({ issue: issue(team), compose, onThread: async () => {}, note: async (t) => void f.notes.push(t), onReply: async () => {} });
 
 const project = { name: "Focus rings", links: [{ id: "link-epic", url: link("epic") }] };
 const team = { key: "ACC", label: { id: "label-team", description: link("team") } };

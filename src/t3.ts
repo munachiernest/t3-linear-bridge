@@ -6,8 +6,15 @@ export type Reply = { status: "completed" | "waiting" | "failed"; text: string }
 
 export type T3 = {
   /** Starts a thread; `onThread` gets its id as soon as it exists, before the run ends. */
-  start(project: string, title: string, message: string, onThread: (id: string) => Promise<void>): Promise<Reply>;
-  send(threadId: string, message: string): Promise<Reply>;
+  start(
+    project: string,
+    title: string,
+    message: string,
+    onThread: (id: string) => Promise<void>,
+    onReply?: OnReply,
+  ): Promise<Reply>;
+  /** Sends and waits for the run to end; `onReply` gets the run's first reply as soon as T3 shows it. */
+  send(threadId: string, message: string, onReply?: OnReply): Promise<Reply>;
   /** Queues a message without waiting for the run. `t3 thread send` always queues: a busy thread gets it as its next turn and is never interrupted. */
   notify(threadId: string, message: string): Promise<void>;
   show(threadId: string): Promise<{ title: string; link: string; settled: boolean }>;
@@ -23,6 +30,42 @@ export const notFound = (stderr: string[], threadId: string) =>
   stderr.some(
     (l) => l.startsWith(`Thread ${threadId} was not found`) || l.startsWith(`Thread ${threadId} is no longer available`),
   );
+
+export type OnReply = (text: string) => Promise<void>;
+
+type Shown = { role: string; runId: string; text: string };
+
+/** The first reply in the run that the `sent` message started, if T3 shows one yet. */
+export const firstReply = (messages: Shown[], sent: string) => {
+  const i = messages.findLastIndex((m) => m.role === "user" && m.text.trim() === sent.trim());
+  if (i < 0) return undefined;
+  const runId = messages[i]!.runId;
+  return messages
+    .slice(i + 1)
+    .find((m) => m.role === "assistant" && m.runId === runId && m.text.trim())
+    ?.text.trim();
+};
+
+const pollEveryMs = 2000;
+const pollForMs = 10 * 60_000;
+
+/** Polls the thread for the run's first reply until it appears or the run ends; calls `onReply` once. */
+const watch = (thread: () => string | undefined, sent: string, onReply: OnReply, ended: Promise<unknown>) => {
+  let over = false;
+  ended.finally(() => (over = true));
+  return (async () => {
+    const until = Date.now() + pollForMs;
+    while (!over && Date.now() < until) {
+      await Bun.sleep(pollEveryMs);
+      const id = thread();
+      if (over || !id) continue;
+      const shown = await run(["thread", "show", "--json", "--messages", "20", id]);
+      if (shown.code !== 0) continue;
+      const text = firstReply((JSON.parse(shown.stdout) as { messages: Shown[] }).messages, sent);
+      if (text) return onReply(text);
+    }
+  })();
+};
 
 const statuses: Record<number, Reply["status"]> = { 0: "completed", 1: "failed", 2: "waiting" };
 
@@ -60,22 +103,29 @@ const reply = (result: Awaited<ReturnType<typeof run>>): Reply => {
 };
 
 export const t3: T3 = {
-  async start(project, title, message, onThread) {
+  async start(project, title, message, onThread, onReply) {
     let started: Promise<void> | undefined;
-    const result = await run(
-      ["thread", "start", "--wait", "--title", title, project, "-"],
-      message,
-      (line) => {
-        const id = /^Thread (\S+)$/.exec(line)?.[1];
-        if (id && !started) started = onThread(id);
-      },
-    );
+    let threadId: string | undefined;
+    const running = run(["thread", "start", "--wait", "--title", title, project, "-"], message, (line) => {
+      const id = /^Thread (\S+)$/.exec(line)?.[1];
+      if (id && !started) {
+        threadId = id;
+        started = onThread(id);
+      }
+    });
+    const watching = onReply ? watch(() => threadId, message, onReply, running) : undefined;
+    const result = await running;
     await started;
+    await watching;
     return reply(result);
   },
 
-  async send(threadId, message) {
-    return reply(await run(["thread", "send", "--wait", threadId, "-"], message));
+  async send(threadId, message, onReply) {
+    const running = run(["thread", "send", "--wait", threadId, "-"], message);
+    const watching = onReply ? watch(() => threadId, message, onReply, running) : undefined;
+    const result = await running;
+    await watching;
+    return reply(result);
   },
 
   async notify(threadId, message) {
