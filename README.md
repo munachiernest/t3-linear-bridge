@@ -30,6 +30,19 @@ t3-linear-label --epic "Focus rings"    # this thread is that project's epic thr
 t3-linear-label --team ACC              # this thread is the ACC team thread
 ```
 
+## Fit check on every prompt (`src/fit/`)
+
+A Claude Code `UserPromptSubmit` hook in `~/.claude/settings.json` runs `src/fit/hook.ts` for every prompt sent to a T3 thread (only when `T3CODE_THREAD_ID` is set). It skips slash commands and prompts under 6 words, then:
+
+1. finds this thread's task (`attachmentsForURL` on its link) and any epic or team claim on it;
+2. takes up to 8 open issues in the same team from Linear's `semanticSearch`;
+3. asks Microsoft-Decision-1 one `choice` question: `here`, a candidate id, or `none`;
+4. in route mode, when a candidate gets p ≥ 0.75, tells the thread to queue the work in that task's thread.
+
+It finishes within 1.8 s or adds nothing, and it always exits 0, so a prompt is never blocked. Every checked prompt adds one line to `~/Library/Logs/t3-fit/decisions.jsonl`, with the prompt kept only as a hash and its first 200 characters (token-like strings redacted).
+
+It ships in shadow mode: it logs what it would do and changes nothing. To route, set `mode: "route"` in `fit` in `src/config.ts`; the hook reads it on the next prompt.
+
 ## Files outside the repo
 
 - Secrets and tokens: `~/Library/Application Support/t3-linear-bridge/` (folder mode 700, files 600).

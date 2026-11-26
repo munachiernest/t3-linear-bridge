@@ -31,3 +31,19 @@ export const epicLinkLabel = "T3 epic thread";
 
 /** Replies longer than this are cut at a paragraph and link to the thread. */
 export const replyLimit = 1500;
+
+/**
+ * The fit check on each prompt sent to a T3 thread (src/fit). "shadow" runs and logs the check
+ * without changing the prompt; "route" adds context pointing the thread at a better-fitting task.
+ */
+export const fit = {
+  mode: "shadow" as "shadow" | "route",
+  /** A candidate needs at least this probability to take the work. */
+  threshold: 0.75,
+  /** The whole check must finish within this, or the prompt goes through unchanged. */
+  budgetMs: 1800,
+  minWords: 6,
+  candidates: 8,
+  decisionFile: join(dir, "decision.json"),
+  traceFile: join(home, "Library/Logs/t3-fit/decisions.jsonl"),
+};
