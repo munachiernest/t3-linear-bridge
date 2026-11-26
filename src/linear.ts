@@ -1,5 +1,5 @@
 // Linear GraphQL calls the bridge makes as the app user.
-import { labelGroup } from "./config";
+import { epicLinkLabel, labelGroup, teamLabel } from "./config";
 
 export type Token = () => Promise<string>;
 
@@ -11,8 +11,7 @@ export type Activity = {
 export type Linear = {
   activity(sessionId: string, content: Activity, ephemeral?: boolean): Promise<void>;
   addUrl(sessionId: string, url: string, label: string): Promise<void>;
-  /** The issue's labels in the T3 group, and its attachments. */
-  routing(issueId: string): Promise<{ labels: Label[]; attachments: Attachment[] }>;
+  routing(issueId: string): Promise<Routing>;
   attach(issueId: string, thread: { id: string; link: string }): Promise<void>;
   detach(attachmentId: string): Promise<void>;
 };
@@ -21,6 +20,17 @@ export type Attachment = { id: string; url: string };
 
 /** A "T3 › <name>" label. Its description holds the thread's link, since names stop at 80 characters. */
 export type Label = { name: string; description: string | null };
+
+/** Everything on an issue that can name its thread, from most to least specific. */
+export type Routing = {
+  /** The issue's labels in the T3 group. */
+  labels: Label[];
+  attachments: Attachment[];
+  /** The issue's project (epic), with the URLs of its "T3 epic thread" links. */
+  project: { name: string; links: string[] } | null;
+  /** The team's key, and the description of its "T3 team thread" label. */
+  team: { key: string; thread: string | null };
+};
 
 export const gql = async <T>(
   token: Token,
@@ -57,24 +67,34 @@ export const linear = (token: Token): Linear => ({
   },
 
   async routing(id) {
-    const data = await gql<{
+    type Node = Label & { parent: { name: string } | null };
+    const { issue } = await gql<{
       issue: {
-        labels: { nodes: (Label & { parent: { name: string } | null })[] };
+        labels: { nodes: Node[] };
         attachments: { nodes: Attachment[] };
+        project: { name: string; externalLinks: { nodes: { url: string; label: string }[] } } | null;
+        team: { key: string; labels: { nodes: { description: string | null }[] } };
       };
     }>(
       token,
-      `query($id: String!) { issue(id: $id) {
-        labels(first: 100) { nodes { name description parent { name } } }
-        attachments(first: 100) { nodes { id url } }
+      `query($id: String!, $teamLabel: String!) { issue(id: $id) {
+        labels(first: 50) { nodes { name description parent { name } } }
+        attachments(first: 50) { nodes { id url } }
+        project { name externalLinks(first: 50) { nodes { url label } } }
+        team { key labels(first: 1, filter: { name: { eq: $teamLabel } }) { nodes { description } } }
       } }`,
-      { id },
+      { id, teamLabel },
     );
     return {
-      labels: data.issue.labels.nodes
+      labels: issue.labels.nodes
         .filter((l) => l.parent?.name === labelGroup)
         .map(({ name, description }) => ({ name, description })),
-      attachments: data.issue.attachments.nodes,
+      attachments: issue.attachments.nodes,
+      project: issue.project && {
+        name: issue.project.name,
+        links: issue.project.externalLinks.nodes.filter((l) => l.label === epicLinkLabel).map((l) => l.url),
+      },
+      team: { key: issue.team.key, thread: issue.team.labels.nodes[0]?.description ?? null },
     };
   },
 

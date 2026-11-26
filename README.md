@@ -7,22 +7,28 @@ Mention **@T3** in a Linear issue comment (or delegate the issue to T3) and the 
 1. Linear sends an `AgentSessionEvent` webhook to the relay Worker at `https://t3-linear-relay.munachiernesteze.workers.dev/webhook` (`relay/`).
 2. The Worker forwards it over the WebSocket the bridge keeps open (`src/relay.ts`) and returns the bridge's status code to Linear. If the Mac is offline, Linear gets 503 and retries after 1 minute, 1 hour and 6 hours.
 3. The bridge checks the `Linear-Signature` HMAC and the 60-second timestamp window (`src/webhook.ts`), then posts a thought.
-4. It picks the thread (`src/route.ts`):
-   - A **T3 › <name>** label wins. Its description is the thread's link, `https://app.t3.codes/threads/<env>/<thread>`; Linear caps label names at 80 characters, too short for a link. The issue's attachment is then replaced to match.
-   - Otherwise the issue's **T3 Code thread** attachment, whose URL is the thread's link.
-   - Otherwise a new thread in the team's project (`projects` in `src/config.ts`), which is then attached.
-   - Two T3 labels, or a T3 label without a thread link, gets an error in Linear and nothing is sent.
+4. It picks the thread (`src/route.ts`), most specific first:
+   1. A **T3 › <name>** label: an explicit override. Its description is the thread's link (Linear caps label names at 80 characters).
+   2. The issue's own thread: its **T3 Code thread** attachment.
+   3. The epic thread: a **T3 epic thread** link on the issue's Linear project.
+   4. The team thread: the description of the team's **T3 team thread** label.
+   5. A new thread titled exactly `<identifier> <issue title>`, which attaches itself, so every later mention reuses it.
+
+   An epic or team thread is told it can do the work or hand it off by running `t3-linear-label <issue>` in the thread that should own it. Two T3 labels, or a T3 link that doesn't parse, gets an error in Linear and nothing is sent.
 5. It runs `t3 thread send --wait` (or `t3 thread start --wait`) and posts the reply as a response, the run's failure as an error, or an elicitation if the thread waits for an answer in T3 (`src/handle.ts`).
 
-## Pick a thread with a label
+When an issue moves to a completed or canceled state, its own thread (the attachment) is asked to settle itself, since T3's CLI has no settle command (`src/settle.ts`). Epic and team threads are never settled. This needs the app's webhook to include the `Issue` resource type.
 
-Make the label once per thread, from its link (in T3: the thread's link, e.g. from `t3 thread show --json <id>`):
+## Claims: `t3-linear-label`
+
+Run inside a T3 thread (it reads `T3CODE_THREAD_ID`). Installed as `~/.local/bin/t3-linear-label` → `bin/t3-linear-label`. A newer claim replaces the older one.
 
 ```sh
-bun run label "https://app.t3.codes/threads/<env>/<thread>" "Chief of Staff"
+t3-linear-label                         # create or rename this thread's "T3 › <title>" label, for manual overrides
+t3-linear-label ACC-12 ACC-13           # this thread owns these issues (attachment; a T3 label override comes off)
+t3-linear-label --epic "Focus rings"    # this thread is that project's epic thread (name or id)
+t3-linear-label --team ACC              # this thread is the ACC team thread
 ```
-
-Then add **T3 › Chief of Staff** to any issue from Linear's label picker. The next mention of @T3 on that issue goes to that thread.
 
 ## Files outside the repo
 

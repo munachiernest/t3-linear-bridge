@@ -1,14 +1,19 @@
 // Checks one Linear delivery and decides the status code Linear gets back.
-import type { AgentSessionEvent } from "./event";
+import type { AgentSessionEvent, IssueEvent, LinearEvent } from "./event";
 import { fresh, signed } from "./signature";
 
 export type Delivery = { headers: Record<string, string | null>; body: string };
 
-export const receiver = (secret: string, handle: (event: AgentSessionEvent) => Promise<void>) => {
+type Handlers = {
+  session: (event: AgentSessionEvent) => Promise<void>;
+  issue: (event: IssueEvent) => Promise<void>;
+};
+
+export const receiver = (secret: string, on: Handlers) => {
   const seen = new Set<string>();
   return (delivery: Delivery): number => {
     if (!signed(delivery.body, delivery.headers["linear-signature"] ?? null, secret)) return 401;
-    const event = JSON.parse(delivery.body) as AgentSessionEvent;
+    const event = JSON.parse(delivery.body) as LinearEvent;
     if (!fresh(event.webhookTimestamp)) return 401;
 
     const id = delivery.headers["linear-delivery"];
@@ -18,7 +23,9 @@ export const receiver = (secret: string, handle: (event: AgentSessionEvent) => P
       if (seen.size > 1000) seen.delete(seen.values().next().value!);
     }
     if (event.type === "AgentSessionEvent" && (event.action === "created" || event.action === "prompted")) {
-      void handle(event);
+      void on.session(event);
+    } else if (event.type === "Issue") {
+      void on.issue(event);
     }
     return 200;
   };

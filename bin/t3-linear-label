@@ -1,0 +1,4 @@
+#!/bin/sh
+# Claims Linear issues, projects or teams for the current T3 thread. See src/claim/cli.ts.
+root=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+exec "$HOME/.bun/bin/bun" "$root/src/claim/cli.ts" "$@"

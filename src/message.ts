@@ -2,23 +2,36 @@
 import { replyLimit } from "./config";
 import type { Issue } from "./event";
 
-type Incoming = {
+/** What the receiving thread needs to know besides the comment. */
+export type Context = {
+  /** True when the thread hasn't had this issue before, so it needs the issue's description. */
+  fresh: boolean;
+  /** Set when the issue has no thread of its own and goes to its epic or team thread instead. */
+  via?: { kind: "epic" | "team"; name: string };
+};
+
+type Incoming = Context & {
   /** Who wrote the comment, or delegated the issue. */
   who: string;
   issue: Issue;
   /** The comment, or undefined when the issue was delegated without one. */
   comment?: string;
-  /** True when the thread hasn't had this issue before, so it needs the issue's description. */
-  fresh: boolean;
 };
 
-export const toThread = ({ who, issue, comment, fresh }: Incoming) => {
+const handoff = ({ kind, name }: NonNullable<Context["via"]>, identifier: string) =>
+  [
+    `This issue has no thread of its own, so it came to you as the ${kind === "epic" ? `epic thread for the Linear project "${name}"` : `${name} team thread`}.`,
+    `Do the work here, or hand it off: in the thread that should own it (one you start or pick), run \`t3-linear-label ${identifier}\`. After that, @T3 mentions on this issue go to that thread.`,
+  ].join(" ");
+
+export const toThread = ({ who, issue, comment, fresh, via }: Incoming) => {
   const parts = [
     comment === undefined
       ? `${who} delegated Linear issue ${issue.identifier} to you: ${issue.title}`
       : `${who} commented on Linear issue ${issue.identifier}: ${issue.title}`,
     issue.url,
   ];
+  if (via) parts.push(handoff(via, issue.identifier));
   if (fresh && issue.description?.trim()) parts.push(`Issue description:\n${issue.description.trim()}`);
   if (comment !== undefined) parts.push(`Comment:\n${comment.trim()}`);
   parts.push("Your reply is posted to the Linear issue, so keep it to a few short paragraphs.");
@@ -38,3 +51,10 @@ export const toLinear = (reply: string, link: string) => {
   if (!summary) summary = `${text.slice(0, replyLimit).trimEnd()}…`;
   return `${summary}\n\n[Full reply in T3 Code](${link})`;
 };
+
+/** Asks an issue's thread to settle itself once the issue is closed in Linear. */
+export const toSettle = (issue: { identifier: string; title: string; state: { name: string } }) =>
+  [
+    `Linear issue ${issue.identifier} (${issue.title}) moved to ${issue.state.name}.`,
+    'Settle this thread: call the T3 tool t3_thread_organize with action "settle" and no threadId. Do nothing else, and keep your reply to one line.',
+  ].join("\n\n");

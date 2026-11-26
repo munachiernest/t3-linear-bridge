@@ -23,5 +23,11 @@ export const projects: Record<string, string> = {
 /** Child labels of this Linear label group name the T3 thread an issue routes to. */
 export const labelGroup = "T3";
 
+/** A team's thread is the description of this label in that team (teams have no links). */
+export const teamLabel = "T3 team thread";
+
+/** A project's (epic's) thread is the project link with this label. */
+export const epicLinkLabel = "T3 epic thread";
+
 /** Replies longer than this are cut at a paragraph and link to the thread. */
 export const replyLimit = 1500;

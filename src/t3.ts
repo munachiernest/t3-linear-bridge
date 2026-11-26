@@ -8,7 +8,9 @@ export type T3 = {
   /** Starts a thread; `onThread` gets its id as soon as it exists, before the run ends. */
   start(project: string, title: string, message: string, onThread: (id: string) => Promise<void>): Promise<Reply>;
   send(threadId: string, message: string): Promise<Reply>;
-  link(threadId: string): Promise<string>;
+  /** Sends without waiting for the run; a busy thread gets it as its next turn. */
+  notify(threadId: string, message: string): Promise<void>;
+  show(threadId: string): Promise<{ title: string; link: string; settled: boolean }>;
 };
 
 const statuses: Record<number, Reply["status"]> = { 0: "completed", 1: "failed", 2: "waiting" };
@@ -64,9 +66,15 @@ export const t3: T3 = {
     return reply(await run(["thread", "send", "--wait", threadId, "-"], message));
   },
 
-  async link(threadId) {
+  async notify(threadId, message) {
+    const result = await run(["thread", "send", threadId, "-"], message);
+    if (result.code !== 0) throw new Error(`t3 thread send: ${result.stderr.join("\n")}`);
+  },
+
+  async show(threadId) {
     const result = await run(["thread", "show", "--json", "--messages", "0", threadId]);
     if (result.code !== 0) throw new Error(`t3 thread show: ${result.stderr.join("\n")}`);
-    return (JSON.parse(result.stdout) as { thread: { link: string } }).thread.link;
+    const { thread } = JSON.parse(result.stdout) as { thread: { title: string; link: string; settled: boolean } };
+    return { title: thread.title, link: thread.link, settled: thread.settled };
   },
 };

@@ -27,3 +27,15 @@ export type AgentSessionEvent = {
     user: User;
   } | null;
 };
+
+/** The parts of Linear's Issue data-change webhook the bridge reads. */
+export type IssueEvent = {
+  type: "Issue";
+  action: "create" | "update" | "remove";
+  webhookTimestamp: number;
+  data: { id: string; identifier: string; title: string; state: { name: string; type: string } };
+  /** For updates: the previous values of the fields that changed. */
+  updatedFrom?: Record<string, unknown> | null;
+};
+
+export type LinearEvent = AgentSessionEvent | IssueEvent;

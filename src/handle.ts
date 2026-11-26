@@ -30,7 +30,7 @@ export const handler = (deps: { linear: Linear; route: Router }) => async (event
 
     const { thread, reply } = await deps.route({
       issue,
-      compose: (fresh) => toThread({ who, issue, comment, fresh }),
+      compose: (context) => toThread({ who, issue, comment, ...context }),
       onThread: (t) => deps.linear.addUrl(session.id, t.link, "T3 Code thread"),
     });
     log(`${issue.identifier} → thread ${thread.id}: ${reply.status}`);

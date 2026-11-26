@@ -30,6 +30,16 @@ describe("toThread", () => {
     expect(text.indexOf("Issue description")).toBeLessThan(text.indexOf("Comment:"));
   });
 
+  test("tells an epic or team thread it got the issue for lack of its own thread, and how to hand it off", () => {
+    const epic = toThread({ who: "Ada Lovelace", issue, comment: "take this", fresh: true, via: { kind: "epic", name: "Focus rings" } });
+    expect(epic).toContain(
+      'This issue has no thread of its own, so it came to you as the epic thread for the Linear project "Focus rings". Do the work here, or hand it off: in the thread that should own it (one you start or pick), run `t3-linear-label ACC-42`. After that, @T3 mentions on this issue go to that thread.',
+    );
+    expect(epic).toContain("Issue description:\nThe composer has no focus ring.");
+    const team = toThread({ who: "Ada Lovelace", issue, comment: "take this", fresh: true, via: { kind: "team", name: "ACC" } });
+    expect(team).toContain("so it came to you as the ACC team thread.");
+  });
+
   test("says the issue was delegated when there is no comment", () => {
     const text = toThread({ who: "Ada Lovelace", issue, fresh: true });
     expect(text.startsWith("Ada Lovelace delegated Linear issue ACC-42 to you: Fix the focus ring")).toBe(true);

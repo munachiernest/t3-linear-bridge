@@ -53,7 +53,7 @@ describe("receiver", () => {
 
   test("hands a signed, fresh event to the handler once per delivery id", () => {
     const handled: unknown[] = [];
-    const receive = receiver(secret, async (e) => void handled.push(e));
+    const receive = receiver(secret, { session: async (e) => void handled.push(e), issue: async () => {} });
     const body = event();
     const headers = { "linear-signature": sign(body), "linear-delivery": "d1" };
     expect(receive({ headers, body })).toBe(200);
@@ -63,11 +63,21 @@ describe("receiver", () => {
 
   test("returns 401 for a bad signature or a stale timestamp, without handling", () => {
     const handled: unknown[] = [];
-    const receive = receiver(secret, async (e) => void handled.push(e));
+    const receive = receiver(secret, { session: async (e) => void handled.push(e), issue: async (e) => void handled.push(e) });
     const body = event();
     expect(receive({ headers: { "linear-signature": sign(body, "x") }, body })).toBe(401);
     const stale = event({ webhookTimestamp: Date.now() - 120_000 });
     expect(receive({ headers: { "linear-signature": sign(stale) }, body: stale })).toBe(401);
     expect(handled).toHaveLength(0);
+  });
+
+  test("hands Issue events to the issue handler", () => {
+    const sessions: unknown[] = [];
+    const issues: unknown[] = [];
+    const receive = receiver(secret, { session: async (e) => void sessions.push(e), issue: async (e) => void issues.push(e) });
+    const body = JSON.stringify({ type: "Issue", action: "update", webhookTimestamp: Date.now(), data: {} });
+    expect(receive({ headers: { "linear-signature": sign(body) }, body })).toBe(200);
+    expect(issues).toHaveLength(1);
+    expect(sessions).toHaveLength(0);
   });
 });
