@@ -8,7 +8,7 @@ type Incoming = {
   issue: Issue;
   /** The comment, or undefined when the issue was delegated without one. */
   comment?: string;
-  /** True when this message opens a new thread, which then needs the issue's description. */
+  /** True when the thread hasn't had this issue before, so it needs the issue's description. */
   fresh: boolean;
 };
 

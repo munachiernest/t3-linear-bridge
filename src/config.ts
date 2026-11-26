@@ -20,5 +20,8 @@ export const projects: Record<string, string> = {
   ACC: join(home, "Documents/Github/wave-like-demo"),
 };
 
+/** Child labels of this Linear label group name the T3 thread an issue routes to. */
+export const labelGroup = "T3";
+
 /** Replies longer than this are cut at a paragraph and link to the thread. */
 export const replyLimit = 1500;

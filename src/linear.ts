@@ -1,4 +1,5 @@
 // Linear GraphQL calls the bridge makes as the app user.
+import { labelGroup } from "./config";
 
 export type Token = () => Promise<string>;
 
@@ -10,9 +11,16 @@ export type Activity = {
 export type Linear = {
   activity(sessionId: string, content: Activity, ephemeral?: boolean): Promise<void>;
   addUrl(sessionId: string, url: string, label: string): Promise<void>;
-  attachmentUrls(issueId: string): Promise<string[]>;
+  /** The issue's labels in the T3 group, and its attachments. */
+  routing(issueId: string): Promise<{ labels: Label[]; attachments: Attachment[] }>;
   attach(issueId: string, thread: { id: string; link: string }): Promise<void>;
+  detach(attachmentId: string): Promise<void>;
 };
+
+export type Attachment = { id: string; url: string };
+
+/** A "T3 › <name>" label. Its description holds the thread's link, since names stop at 80 characters. */
+export type Label = { name: string; description: string | null };
 
 export const gql = async <T>(
   token: Token,
@@ -48,13 +56,26 @@ export const linear = (token: Token): Linear => ({
     );
   },
 
-  async attachmentUrls(id) {
-    const data = await gql<{ issue: { attachments: { nodes: { url: string }[] } } }>(
+  async routing(id) {
+    const data = await gql<{
+      issue: {
+        labels: { nodes: (Label & { parent: { name: string } | null })[] };
+        attachments: { nodes: Attachment[] };
+      };
+    }>(
       token,
-      `query($id: String!) { issue(id: $id) { attachments(first: 100) { nodes { url } } } }`,
+      `query($id: String!) { issue(id: $id) {
+        labels(first: 100) { nodes { name description parent { name } } }
+        attachments(first: 100) { nodes { id url } }
+      } }`,
       { id },
     );
-    return data.issue.attachments.nodes.map((a) => a.url);
+    return {
+      labels: data.issue.labels.nodes
+        .filter((l) => l.parent?.name === labelGroup)
+        .map(({ name, description }) => ({ name, description })),
+      attachments: data.issue.attachments.nodes,
+    };
   },
 
   async attach(issueId, thread) {
@@ -71,5 +92,9 @@ export const linear = (token: Token): Linear => ({
         },
       },
     );
+  },
+
+  async detach(id) {
+    await gql(token, `mutation($id: String!) { attachmentDelete(id: $id) { success } }`, { id });
   },
 });

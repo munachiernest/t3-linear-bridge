@@ -3,6 +3,7 @@ import type { AgentSessionEvent } from "./event";
 import type { Linear } from "./linear";
 import { log } from "./log";
 import { toLinear, toThread } from "./message";
+import { Refusal } from "./refusal";
 import type { Router } from "./route";
 
 export const handler = (deps: { linear: Linear; route: Router }) => async (event: AgentSessionEvent) => {
@@ -41,6 +42,6 @@ export const handler = (deps: { linear: Linear; route: Router }) => async (event
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     log(`session ${session.id} failed: ${message}`);
-    await say("error", `The bridge failed: ${message}`).catch((e) => log(`error activity failed: ${e}`));
+    await say("error", error instanceof Refusal ? message : `The bridge failed: ${message}`).catch((e) => log(`error activity failed: ${e}`));
   }
 };
